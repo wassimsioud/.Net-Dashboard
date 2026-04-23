@@ -83,7 +83,7 @@
     </div>
 </div>
 
-@if (Sensors == null)
+@if (FilteredSensors == null)
 {
     <p>Loading...</p>
 }
@@ -102,7 +102,30 @@ else
     }
     else
     {
-        <SensorTable Sensors="FilteredSensors" OnDeleteClicked="DeleteSensor" />
+        <div class="row mb-3">
+            <div class="col-md-6">
+                <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    @* 
+                      @bind="SearchText" : Lie la valeur.
+                      @bind:event="oninput" : Met a jour la variable a chaque touche tapee !
+                    *@
+                    <input type="text"
+                           @bind="SearchText"
+                           @bind:event="oninput"
+                           class="form-control"
+                           placeholder="Rechercher par nom de capteur..." />
+                </div>
+            </div>
+            <div class="col-md-6 d-flex align-items-center mt-2 mt-md-0">
+                <div class="form-check">
+                    <InputCheckbox class="form-check-input" @bind-Value="ShowCriticalOnly" @bind-Value:after="OnCriticalOnlyChanged" />
+                    <label class="form-check-label ms-2">Afficher alertes (&gt; 30.0)</label>
+                </div>
+            </div>
+        </div>
+
+        <SensorTable Sensors="FilteredSensors" OnDeleteClicked="DeleteSensor" OnSortRequested="OnSortRequested" />
     }
 }
 
@@ -114,12 +137,28 @@ else
 
     private int TotalSensors;
     private double Average;
-    private double MaxValue ;
+    private double MaxValue;
     private bool ShowAsCards = false;
+    private List<SensorData> FilteredSensors = new();
+    private string _searchText = "";
+    private bool ShowCriticalOnly = false;
+    private bool SortByValueDescending = true;
     private string? SelectedLocationFilter = null;
+
+    // On remplace le getter auto par une propriete avec setter pour intercepter la saisie
+    private string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            _searchText = value;
+            _ = ExecuteSearch(); // On relance la recherche SQL
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
+        await ExecuteSearch();
         await LoadAll();
         LocationStats = await SensorService.GetAverageValueByLocationAsync();
         CountStats = await SensorService.GetSensorCountByLocationAsync();
@@ -138,20 +177,40 @@ else
         Sensors = await SensorService.GetCriticalSensorsAsync(30.0);
     }
 
-    private void OnChartClick(SeriesClickEventArgs args)
+    private async Task OnChartClick(SeriesClickEventArgs args)
     {
-        string clickedLocation = args.Category?.ToString();
-
-        if (SelectedLocationFilter == clickedLocation)
-            SelectedLocationFilter = null;
-        else
-            SelectedLocationFilter = clickedLocation;
+        string clickedLocation = args.Category.ToString();
+        SelectedLocationFilter = SelectedLocationFilter == clickedLocation ? null : clickedLocation;
+        await ExecuteSearch(); // On relance la recherche SQL
     }
 
-    private List<SensorData> FilteredSensors => SelectedLocationFilter == null
-        ? Sensors ?? new List<SensorData>()
-        : Sensors.Where(s => s.Location?.Name == SelectedLocationFilter).ToList();
+    private async Task OnCriticalOnlyChanged()
+    {
+        await ExecuteSearch();
+    }
 
+    private void OnSortRequested()
+    {
+        SortByValueDescending = !SortByValueDescending;
+        ApplySort();
+    }
+
+    // La methode centrale qui interroge la base de donnees
+    private async Task ExecuteSearch()
+    {
+        FilteredSensors = await SensorService.SearchSensorsAsync(SelectedLocationFilter, SearchText, ShowCriticalOnly);
+        ApplySort();
+    }
+
+    private void ApplySort()
+    {
+        FilteredSensors = SortByValueDescending
+            ? FilteredSensors.OrderByDescending(s => s.Value).ToList()
+            : FilteredSensors.OrderBy(s => s.Value).ToList();
+    }
+    
+    
+    
     private string FormatTemperature(object value)
         => $"{Math.Round(Convert.ToDouble(value), 1)} °C";
 

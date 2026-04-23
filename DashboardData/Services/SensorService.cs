@@ -122,5 +122,31 @@ namespace DashboardData.Services
                 await _dbContext.SaveChangesAsync();
             }
         }
+
+        public async Task<List<SensorData>> SearchSensorsAsync(string? locationName, string? searchText, bool showCriticalOnly)
+        {
+            // AsQueryable() prepare une requete sans l'executer.
+            IQueryable<SensorData> query = _dbContext.Sensors.Include(s => s.Location).AsQueryable();
+
+            // Si un lieu est fourni, on ajoute un WHERE au SQL.
+            if (!string.IsNullOrEmpty(locationName))
+            {
+                query = query.Where(s => s.Location.Name == locationName);
+            }
+
+            // Si un texte est fourni, on ajoute un autre WHERE (LIKE) au SQL.
+            if (!string.IsNullOrEmpty(searchText))
+            {
+                query = query.Where(s => s.Name.Contains(searchText));
+            }
+
+            if (showCriticalOnly)
+            {
+                query = query.Where(s => s.Value > 30.0);
+            }
+
+            // L'execution SQL (SELECT ...) se fait uniquement ici.
+            return await query.ToListAsync();
+        }
     }
 }

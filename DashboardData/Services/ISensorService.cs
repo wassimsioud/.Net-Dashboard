@@ -11,6 +11,7 @@ namespace DashboardData.Services
         Task<int> GetTotalCountAsync();
         Task<double> GetAverageValueAsync();
         Task<double> GetMaxValueAsync();
+        Task<List<SensorData>> SearchSensorsAsync(string? locationName, string? searchText, bool showCriticalOnly);
 
         Task<List<Location>> GetLocationsAsync();
         Task<SensorData?> GetSensorByIdAsync(int id);
